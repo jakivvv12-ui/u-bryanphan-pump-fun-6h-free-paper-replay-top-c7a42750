@@ -2,9 +2,11 @@
 //
 // Two engines, chosen for robustness on a future 6h window rather than dev-window fit:
 //   1. Completion rides — the profit engine. When a curve's real SOL reserve pushes through
-//      ~50 SOL with heavy net inflow still arriving, the curve is on its way to completion
-//      (~85 SOL migrates). Buy into that strength, add while inflow persists, take partial
-//      profit on the way up, trail the rest, and leave on a dev sell or a hard stop.
+//      ~45 SOL with heavy, sustained net inflow still arriving (12+ SOL over 30 slots and
+//      20+ over 100), the curve is on its way to completion (~85 SOL migrates). Buy into
+//      that strength, add while inflow persists, and give the ride room: loose trailing
+//      stop, exit on a creator sell or a 30% drawdown from cost. Tight stops shake rides
+//      out before completion, so the exits stay wide on purpose.
 //   2. Launch snipes — small, fast, and mostly there to keep the guardrail coin count fed:
 //      a tiny buy in the first slots of a clean launch (small dev buy, dev has not sold,
 //      almost no other buyers yet), out on +30% / -12% / a few slots, whichever comes first.
