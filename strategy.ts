@@ -61,18 +61,25 @@ interface Held {
 
 const P = {
   // completion rides
-  rideMinRq: 50,
+  rideMinRq: 45,
   rideMaxRq: 84,
   rideWindow: 30,
-  rideMinNet: 5,
-  rideInitial: 0.5,
-  rideAdd: 0.32,
-  rideCap: 1.6,
+  rideMinNet: 12,
+  rideMinNet100: 20,
+  rideMinBuyers: 4,
+  rideInitial: 0.4,
+  rideAdd: 0.3,
+  rideCap: 1.5,
   rideTp: 0.3,
-  rideTrailArm: 0.2,
-  rideTrail: 0.35,
-  rideStop: 0.25,
-  rideMaxHold: 2000,
+  rideTrailArm: 0.3,
+  rideTrail: 0.45,
+  rideStop: 0.3,
+  rideMaxHold: 2500,
+  rideFadeWindow: 15,
+  rideFadeNet: -1000,
+  rideBigSell: 1000,
+  rideAddStep: 0.05,
+  rideHoldRq: 80,
   rideMaxEntries: 2,
   rideCooldown: 300,
   // launch snipes
@@ -80,10 +87,10 @@ const P = {
   snipeMaxDevBuy: 2.5,
   snipeMaxOthers: 3,
   snipeMinRq: 0.3,
-  snipeSize: 0.05,
-  snipeTp: 0.3,
-  snipeStop: 0.12,
-  snipeMaxHold: 10,
+  snipeSize: 0.02,
+  snipeTp: 0.25,
+  snipeStop: 0.10,
+  snipeMaxHold: 8,
   // shared
   buySlipBps: 1500,
   minBuySol: 0.01,
@@ -212,9 +219,13 @@ export function createStrategy(): Bot {
         let sellAll = h.exiting;
         let sellHalf = false;
         if (h.kind === 'ride') {
+          const rqNow = Number(curve.real_quote_reserves) / LAMPORTS;
+          const finishing = rqNow >= P.rideHoldRq;
           if (!sellAll && value < cost * (1 - P.rideStop)) sellAll = true;
           if (!sellAll && t.creatorSold) sellAll = true;
-          if (!sellAll && h.peakValue >= cost * (1 + P.rideTrailArm) && value < h.peakValue * (1 - P.rideTrail)) sellAll = true;
+          if (!sellAll && !finishing && flow(t, now, P.rideFadeWindow) < P.rideFadeNet) sellAll = true;
+          if (!sellAll && !finishing && t.trades.some((tr) => !tr.buy && tr.sol >= P.rideBigSell && tr.slot > now - 5)) sellAll = true;
+          if (!sellAll && !finishing && h.peakValue >= cost * (1 + P.rideTrailArm) && value < h.peakValue * (1 - P.rideTrail)) sellAll = true;
           if (!sellAll && now - h.opened > P.rideMaxHold) sellAll = true;
           if (!sellAll && !h.tpDone && value >= cost * (1 + P.rideTp)) sellHalf = true;
         } else {
@@ -296,10 +307,14 @@ export function createStrategy(): Bot {
           if (rqSol < P.rideMinRq || rqSol > P.rideMaxRq) continue;
           if (t.creatorSold) continue;
           if (flow(t, now, P.rideWindow) < P.rideMinNet) continue;
+          if (flow(t, now, 100) < P.rideMinNet100) continue;
+          const buyers = new Set<string>();
+          for (const tr of t.trades) if (tr.buy && tr.slot > now - P.rideWindow) buyers.add(tr.user);
+          if (buyers.size < P.rideMinBuyers) continue;
           tryBuy(mint, P.rideInitial, 'ride');
         } else if (h.kind === 'ride' && !h.exiting && h.filled && h.invested < P.rideCap - P.minBuySol) {
           const price = Number(curve.virtual_quote_reserves) / Number(curve.virtual_token_reserves);
-          if (price < h.lastAddPrice) continue;
+          if (price < h.lastAddPrice * (1 + P.rideAddStep)) continue;
           if (flow(t, now, P.rideWindow) < P.rideMinNet * 0.5) continue;
           if (rqSol > P.rideMaxRq) continue;
           tryBuy(mint, Math.min(P.rideAdd, P.rideCap - h.invested), 'ride');
